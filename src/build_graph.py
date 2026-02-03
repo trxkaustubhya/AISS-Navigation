@@ -1,70 +1,62 @@
 import json
-import math
-import networkx as nx
-from shapely.geometry import Point, shape
-from shapely.prepared import prep
-from scipy.spatial import cKDTree
 import pickle
+from pathlib import Path
+import networkx as nx
+from scipy.spatial import cKDTree
 
-# ---------------- CONFIG ----------------
-GRID_FILE = "../data/grid_nodes.json"
-NAV_WATER_FILE = "../data/navigable_water_utm.geojson"
-OUT_GRAPH = "../data/nav_graph.gpickle"
+# ----------------------------------------------------
+# ✅ Absolute Data Directory
+# ----------------------------------------------------
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-GRID_SPACING = 1000.0          # 🔴 ACTUAL grid spacing
-NEIGHBOR_RADIUS = 2000.0       # 🔴 must be > spacing
-# ---------------------------------------
-
-print("Loading navigable water...")
-with open(NAV_WATER_FILE) as f:
-    nav_geom = shape(json.load(f)["features"][0]["geometry"])
-
-nav = prep(nav_geom)
+NODE_FILE  = DATA_DIR / "grid_nodes.json"
+GRAPH_FILE = DATA_DIR / "nav_graph.gpickle"
 
 print("Loading grid nodes...")
-with open(GRID_FILE) as f:
+print("NODE FILE:", NODE_FILE)
+
+if not NODE_FILE.exists():
+    raise FileNotFoundError(f"❌ Missing file: {NODE_FILE}")
+
+with open(NODE_FILE) as f:
     nodes = json.load(f)
 
-coords = [(x, y) for x, y in nodes]
-print(f"Total grid nodes: {len(coords)}")
+print("Total grid nodes:", len(nodes))
 
-print("Building KD-tree...")
+coords = [(x, y) for x, y in nodes]
 tree = cKDTree(coords)
 
 G = nx.Graph()
 
+# ----------------------------------------------------
+# Add nodes
+# ----------------------------------------------------
 print("Adding nodes...")
-for i, (x, y) in enumerate(coords):
+for i, (x, y) in enumerate(nodes):
     G.add_node(i, x=x, y=y)
 
+# ----------------------------------------------------
+# Connect neighbors
+# ----------------------------------------------------
+STEP = 1000
+MAX_DIST = STEP * 1.5
+
 print("Connecting neighbors...")
-edge_count = 0
 
-for i, (x, y) in enumerate(coords):
-    neighbors = tree.query_ball_point((x, y), NEIGHBOR_RADIUS)
+for i, (x, y) in enumerate(nodes):
+    dists, idxs = tree.query((x, y), k=9)
 
-    for j in neighbors:
-        if j <= i:
-            continue
+    for dist, j in zip(dists[1:], idxs[1:]):
+        if dist <= MAX_DIST:
+            G.add_edge(i, j, weight=dist)
 
-        x2, y2 = coords[j]
+print("Graph nodes:", G.number_of_nodes())
+print("Graph edges:", G.number_of_edges())
 
-        # midpoint safety check
-        mx = (x + x2) * 0.5
-        my = (y + y2) * 0.5
-
-        if not nav.intersects(Point(mx, my)):
-            continue
-
-        dist = math.hypot(x2 - x, y2 - y)
-        G.add_edge(i, j, weight=dist)
-        edge_count += 1
-
-print(f"Graph nodes: {G.number_of_nodes()}")
-print(f"Graph edges: {edge_count}")
-
-print("Saving graph...")
-with open(OUT_GRAPH, "wb") as f:
+# ----------------------------------------------------
+# Save graph
+# ----------------------------------------------------
+with open(GRAPH_FILE, "wb") as f:
     pickle.dump(G, f)
 
-print(f"✅ Written: {OUT_GRAPH}")
+print("✅ Written:", GRAPH_FILE)

@@ -1,8 +1,7 @@
 // ================================
 // Map initialization
 // ================================
-const map = L.map("map").setView([0, 0], 2);
-let corridorLayer = null;
+const map = L.map("map").setView([27, -90], 5);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18,
@@ -11,31 +10,25 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // ================================
 // Global state
 // ================================
-let waterLayer = null;
 let routeLayer = null;
 let startMarker = null;
 let endMarker = null;
 
 let startPoint = null;
 let endPoint = null;
-let clickState = 0; // 0 = waiting for start, 1 = waiting for end
+let clickState = 0; // 0=start, 1=end
 
 // ================================
-// Reset function (SINGLE SOURCE OF TRUTH)
+// Reset routing
 // ================================
 function resetRoutingState() {
-  if (routeLayer) {
-    map.removeLayer(routeLayer);
-    routeLayer = null;
-  }
-  if (startMarker) {
-    map.removeLayer(startMarker);
-    startMarker = null;
-  }
-  if (endMarker) {
-    map.removeLayer(endMarker);
-    endMarker = null;
-  }
+  if (routeLayer) map.removeLayer(routeLayer);
+  if (startMarker) map.removeLayer(startMarker);
+  if (endMarker) map.removeLayer(endMarker);
+
+  routeLayer = null;
+  startMarker = null;
+  endMarker = null;
 
   startPoint = null;
   endPoint = null;
@@ -43,40 +36,77 @@ function resetRoutingState() {
 }
 
 // ================================
-// Load navigable water
+// Load Navigable Water
 // ================================
 fetch("/navigable_water")
   .then((res) => res.json())
   .then((data) => {
-    waterLayer = L.geoJSON(data, {
+    L.geoJSON(data, {
       style: {
-        color: "#2b8cbe",
+        color: "#0066cc",
         weight: 1,
-        fillOpacity: 0.4,
+        fillOpacity: 0.15,
       },
     }).addTo(map);
 
-    map.fitBounds(waterLayer.getBounds(), { padding: [20, 20] });
+    console.log("✅ Navigable water loaded");
   });
 
 // ================================
-// Load marine corridors
+// Load Texas Routing Coverage (Purple Region)
+// ================================
+fetch("/valid_region_texas")
+  .then((res) => res.json())
+  .then((data) => {
+    L.geoJSON(data, {
+      style: {
+        color: "purple",
+        weight: 2,
+        fillColor: "violet",
+        fillOpacity: 0.25,
+      },
+    }).addTo(map);
+
+    console.log("✅ Texas-wide valid routing region loaded");
+  });
+
+// ================================
+// Load Bridge Edges (Blue Highlight)
+// ================================
+fetch("/bridge_edges")
+  .then((res) => res.json())
+  .then((data) => {
+    L.geoJSON(data, {
+      style: {
+        color: "blue",
+        weight: 3,
+        opacity: 1.0,
+      },
+    }).addTo(map);
+
+    console.log("✅ Bridge edges highlighted");
+  });
+
+// ================================
+// Load Corridors (Optional)
 // ================================
 fetch("/corridors")
   .then((res) => res.json())
   .then((data) => {
-    corridorLayer = L.geoJSON(data, {
+    L.geoJSON(data, {
       style: {
         color: "#08306b",
         weight: 2,
         dashArray: "6,4",
-        fillOpacity: 0.15,
+        fillOpacity: 0.0,
       },
     }).addTo(map);
+
+    console.log("✅ Corridors loaded");
   });
 
 // ================================
-// Map click handler
+// Click Handler
 // ================================
 map.on("click", (e) => {
   const { lat, lng } = e.latlng;
@@ -105,7 +135,7 @@ map.on("click", (e) => {
 });
 
 // ================================
-// Compute route (ROBUST VERSION)
+// Compute Route
 // ================================
 function computeRoute() {
   fetch("/route", {
@@ -119,58 +149,29 @@ function computeRoute() {
     .then((res) => {
       if (!res.ok) {
         return res.json().then((err) => {
-          throw new Error(err.error || err.message || "Routing failed");
+          throw new Error(err.error || "Routing failed");
         });
       }
       return res.json();
     })
     .then((geojson) => {
-      // Safety: ensure valid LineString
-      if (
-        !geojson.features ||
-        geojson.features.length === 0 ||
-        geojson.features[0].geometry.coordinates.length < 2
-      ) {
-        throw new Error("Invalid route geometry returned");
-      }
+      if (routeLayer) map.removeLayer(routeLayer);
 
-      if (routeLayer) {
-        map.removeLayer(routeLayer);
-        routeLayer = null;
-      }
-
+      // Route line = bright green
       routeLayer = L.geoJSON(geojson, {
         style: {
-          color: "red",
-          weight: 3,
-          opacity: 0,
+          color: "lime",
+          weight: 5,
+          opacity: 1.0,
         },
-      });
+      }).addTo(map);
 
-      const bounds = routeLayer.getBounds();
-      if (!bounds.isValid()) {
-        throw new Error("Route bounds invalid");
-      }
-
-      map.flyToBounds(bounds, {
+      map.flyToBounds(routeLayer.getBounds(), {
         padding: [40, 40],
-        duration: 1.5,
+        duration: 1.2,
       });
 
-      map.once("moveend", () => {
-        routeLayer.addTo(map);
-
-        // Fade-in animation
-        let opacity = 0;
-        const fade = setInterval(() => {
-          opacity += 0.1;
-          routeLayer.setStyle({ opacity });
-          if (opacity >= 1) {
-            clearInterval(fade);
-            routeLayer.setStyle({ opacity: 1 });
-          }
-        }, 40);
-      });
+      console.log("✅ Route drawn");
     })
     .catch((err) => {
       alert(err.message);
@@ -179,7 +180,7 @@ function computeRoute() {
 }
 
 // ================================
-// Clear Route button
+// Clear Route Button
 // ================================
 document.getElementById("clearRouteBtn").addEventListener("click", () => {
   resetRoutingState();

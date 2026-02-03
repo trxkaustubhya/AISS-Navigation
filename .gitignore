@@ -15,3 +15,23 @@ __pycache__/
 # Logs
 *.log
 
+# ----------------------------
+# Ignore large routing outputs
+# ----------------------------
+data/*.gpickle
+data/*.pkl
+data/*.json
+data/tiles/
+data/ne_land_tmp/
+data/ne_land.zip
+
+# Keep only important geojson outputs
+!data/*.geojson
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS junk
+.DS_Store
+

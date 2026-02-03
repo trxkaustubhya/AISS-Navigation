@@ -1,23 +1,37 @@
-# route_solver.py
-import pickle
 import networkx as nx
-from snap_to_graph import snap_lonlat_to_node
+import math
 
-GRAPH_FILE = "../data/nav_graph.gpickle"
+# ✅ Correct import (NO src.)
+from snap_to_graph import snap_lonlat_to_node, G
 
-with open(GRAPH_FILE, "rb") as f:
-    G = pickle.load(f)
 
+# -----------------------------
+# A* heuristic (straight-line distance)
+# -----------------------------
+def heuristic(a, b):
+    x1, y1 = G.nodes[a]["x"], G.nodes[a]["y"]
+    x2, y2 = G.nodes[b]["x"], G.nodes[b]["y"]
+    return math.hypot(x2 - x1, y2 - y1)
+
+
+# -----------------------------
+# Main Route Function
+# -----------------------------
 def compute_route_lonlat(start_ll, end_ll):
-    """
-    start_ll, end_ll = (lon, lat)
-    returns list of node IDs
-    """
+
+    # Snap clicks → nearest graph nodes
     start_node = snap_lonlat_to_node(*start_ll)
-    end_node = snap_lonlat_to_node(*end_ll)
+    end_node   = snap_lonlat_to_node(*end_ll)
 
+    # If disconnected, return empty
     if not nx.has_path(G, start_node, end_node):
-        raise RuntimeError("No navigable route between points")
+        return []
 
-    path = nx.astar_path(G, start_node, end_node, weight="weight")
-    return path
+    # Compute shortest path using A*
+    return nx.astar_path(
+        G,
+        start_node,
+        end_node,
+        heuristic=heuristic,
+        weight="weight"
+    )

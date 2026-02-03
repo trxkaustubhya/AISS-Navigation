@@ -6,11 +6,11 @@ enc_path = "../data/enc/US5TX24M.000"
 
 ds = ogr.Open(enc_path)
 if ds is None:
-    raise RuntimeError("Failed to open ENC")
+    raise RuntimeError("❌ Failed to open ENC")
 
-print("Number of layers:", ds.GetLayerCount())
+print("✅ Number of layers:", ds.GetLayerCount())
 
-all_classes = set()
+all_layers = []
 
 for i in range(ds.GetLayerCount()):
     layer = ds.GetLayerByIndex(i)
@@ -19,10 +19,11 @@ for i in range(ds.GetLayerCount()):
 
     print(f"\nLayer {i}: {layer_name} ({feature_count} features)")
 
-    for feature in layer:
-        cls = feature.GetDefnRef().GetName()
-        all_classes.add(cls)
+    all_layers.append(layer_name)
 
-print("\n=== UNIQUE ENC OBJECT CLASSES ===")
-for c in sorted(all_classes):
-    print(c)
+print("\n==============================")
+print("✅ UNIQUE ENC OBJECT CLASSES")
+print("==============================")
+
+for name in sorted(set(all_layers)):
+    print(name)
