@@ -1,10 +1,10 @@
 ## Sea Navigation using Flask 
 
-To recreate venv via requirements.txt
+## Activate venv -> using conda
+My folder was locally named marine_nav, so i did this to activate the environment, 
 
-```python
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+```
+conda activate marine_nav
 ```
 
+Main file is app2.py
