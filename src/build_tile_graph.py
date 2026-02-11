@@ -2,10 +2,11 @@ import json
 import pickle
 import networkx as nx
 from pathlib import Path
-from scipy.spatial import cKDTree
 import sys
+from math import sqrt
+from scipy.spatial import cKDTree
 
-from tiles_config import TILES  # ✅ tile definitions
+from tiles_config import TILES
 
 
 # ----------------------------------------------------
@@ -37,41 +38,99 @@ def build_tile_graph(tile_name):
     print(f"\n🚢 Building graph tile: {tile_name}")
     print("Loading nodes:", node_file)
 
+    # ------------------------------------------------
     # Load nodes
+    # ------------------------------------------------
     nodes = json.load(open(node_file))
     print("✅ Node count:", len(nodes))
 
-    # KDTree for neighbor search
-    coords = [(x, y) for x, y in nodes]
-    tree = cKDTree(coords)
+    # ------------------------------------------------
+    # Build index
+    # ------------------------------------------------
+    coord_to_idx = {(x, y): i for i, (x, y) in enumerate(nodes)}
 
+    # ------------------------------------------------
     # Graph init
+    # ------------------------------------------------
     G = nx.Graph()
 
-    # Add nodes with coordinates
     for i, (x, y) in enumerate(nodes):
         G.add_node(i, x=x, y=y)
 
-    # Neighbor connection parameters
-    MAX_DIST = step * 1.6
-    K_NEIGHBORS = 9
+    # ------------------------------------------------
+    # 8-connected grid
+    # ------------------------------------------------
+    NEIGHBOR_OFFSETS = [
+        ( step,  0),
+        (-step,  0),
+        ( 0,  step),
+        ( 0, -step),
+        ( step,  step),
+        ( step, -step),
+        (-step,  step),
+        (-step, -step),
+    ]
 
-    print("Connecting neighbors...")
-    print("Step:", step, " MaxDist:", MAX_DIST)
+    print("Connecting 8-grid neighbors...")
 
-    # Add edges
+    for i, (x, y) in enumerate(nodes):
+        for dx, dy in NEIGHBOR_OFFSETS:
+            nbr = (x + dx, y + dy)
+            j = coord_to_idx.get(nbr)
+
+            if j is None:
+                continue
+
+            dist = sqrt(dx * dx + dy * dy)
+            G.add_edge(i, j, weight=dist)
+
+    print("Edges after 8-grid:", G.number_of_edges())
+
+    # ------------------------------------------------
+    # HEAL SMALL GAPS (controlled)
+    # ------------------------------------------------
+    print("Healing small proximity gaps...")
+
+    coords = [(x, y) for x, y in nodes]
+    tree = cKDTree(coords)
+
+    MAX_HEAL_DIST = step * 1.45
+    MAX_EXTRA_NEIGHBORS = 4   # prevents over-connection
+
+    added = 0
+
     for i, (x, y) in enumerate(nodes):
 
-        dists, idxs = tree.query((x, y), k=K_NEIGHBORS)
+        # Find nearby nodes
+        idxs = tree.query_ball_point((x, y), r=MAX_HEAL_DIST)
 
-        for dist, j in zip(dists[1:], idxs[1:]):
-            if dist <= MAX_DIST:
-                G.add_edge(i, j, weight=float(dist))
+        extra_count = 0
 
-    print("✅ Graph nodes:", G.number_of_nodes())
-    print("✅ Graph edges:", G.number_of_edges())
+        for j in idxs:
+            if i == j:
+                continue
 
-    # Save tile graph
+            if G.has_edge(i, j):
+                continue
+
+            dx = nodes[j][0] - x
+            dy = nodes[j][1] - y
+            dist = sqrt(dx * dx + dy * dy)
+
+            if dist <= MAX_HEAL_DIST:
+                G.add_edge(i, j, weight=dist)
+                added += 1
+                extra_count += 1
+
+            if extra_count >= MAX_EXTRA_NEIGHBORS:
+                break
+
+    print("Healing edges added:", added)
+    print("Total edges:", G.number_of_edges())
+
+    # ------------------------------------------------
+    # SAVE
+    # ------------------------------------------------
     out_graph = TILE_DIR / f"tile_{tile_name}.gpickle"
 
     with open(out_graph, "wb") as f:
@@ -81,7 +140,7 @@ def build_tile_graph(tile_name):
 
 
 # ----------------------------------------------------
-# CLI Entry
+# CLI
 # ----------------------------------------------------
 if __name__ == "__main__":
 

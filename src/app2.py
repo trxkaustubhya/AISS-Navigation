@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from pyproj import Transformer
 
+
 # ✅ NEW route solver + graph
 from route_solver2 import compute_route_lonlat
 from snap_to_graph2 import G, snap_to_graph
@@ -86,6 +87,8 @@ def corridors():
     return jsonify(CORRIDORS)
 
 
+
+
 @app.route("/graph_nodes_v2")
 def graph_nodes_v2():
     sample = list(G.nodes)[::200]
@@ -104,53 +107,25 @@ def graph_nodes_v2():
     })
 
 
-# ----------------------------------------------------
-# Main Routing Endpoint
-# ----------------------------------------------------
 @app.route("/route", methods=["POST"])
 def route():
     data = request.get_json()
 
-    start = tuple(data["start"])   # (lon, lat)
+    start = tuple(data["start"])
     end   = tuple(data["end"])
 
-    print("\n==============================")
-    print("📍 RAW Start click:", start)
-    print("📍 RAW End click:", end)
-
-    # --------------------------------------------
-    # ✅ SNAP start/end to nearest graph node
-    # --------------------------------------------
     s_node, s_dist = snap_to_graph(*start)
     e_node, e_dist = snap_to_graph(*end)
 
-    print("✅ Snapped Start Node:", s_node, "dist =", round(s_dist, 2), "m")
-    print("✅ Snapped End Node:", e_node, "dist =", round(e_dist, 2), "m")
-
-    # --------------------------------------------
-    # Reject clicks too far from routing water
-    # (increase threshold while testing; set to 50 km here)
-    # --------------------------------------------
-    SNAP_THRESHOLD_M = 50_000  # 50 km
+    SNAP_THRESHOLD_M = 50_000
     if s_dist > SNAP_THRESHOLD_M or e_dist > SNAP_THRESHOLD_M:
-        return jsonify({
-            "error": "Clicked too far from routing coverage",
-            "snap_start_m": s_dist,
-            "snap_end_m": e_dist
-        }), 400
+        return jsonify({"error": "Clicked too far from routing coverage"}), 400
 
-    # --------------------------------------------
-    # Compute route between snapped nodes
-    # --------------------------------------------
-    # compute_route_lonlat accepts either node ids or lon/lat; pass node ids to be explicit
     path = compute_route_lonlat(int(s_node), int(e_node))
 
-    if path is None or len(path) < 2:
+    if not path:
         return jsonify({"error": "No valid route found"}), 400
 
-    # --------------------------------------------
-    # Convert graph path → lon/lat GeoJSON
-    # --------------------------------------------
     coords = []
     for node in path:
         x = G.nodes[node]["x"]
@@ -162,11 +137,6 @@ def route():
         "type": "FeatureCollection",
         "features": [{
             "type": "Feature",
-            "properties": {
-                "nodes": len(path),
-                "snap_start_dist_m": float(s_dist),
-                "snap_end_dist_m": float(e_dist)
-            },
             "geometry": {
                 "type": "LineString",
                 "coordinates": coords

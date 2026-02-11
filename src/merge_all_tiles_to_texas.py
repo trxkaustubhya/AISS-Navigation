@@ -4,6 +4,7 @@ import pickle
 import networkx as nx
 from pathlib import Path
 from scipy.spatial import cKDTree
+from math import sqrt
 
 
 # ============================================================
@@ -34,89 +35,42 @@ def load_tile(name):
 # FAST STITCH ONLY (NO IDENTICAL MERGE FOR BIG TILES)
 # ============================================================
 
-def stitch_graphs(GA, GB,
-                  seam_width=20000,
-                  max_dist=8000,
-                  step=10):
+def stitch_graphs(GA, GB, max_dist=1500):
+    """
+    Controlled stitching:
+    Each node in GA connects to its single nearest
+    node in GB if within max_dist.
+    """
 
-    print("\n🧩 Stitching graphs...")
+    print("\n🧩 Stitching graphs (controlled mode)...")
 
     # Offset GB IDs
     offset = max(GA.nodes) + 1
     GB = nx.relabel_nodes(GB, {n: n + offset for n in GB.nodes})
 
-    # --------------------------------------------------------
-    # Bounds
-    # --------------------------------------------------------
-    minAx = min(GA.nodes[n]["x"] for n in GA.nodes)
-    maxAx = max(GA.nodes[n]["x"] for n in GA.nodes)
-
-    minBx = min(GB.nodes[n]["x"] for n in GB.nodes)
-    maxBx = max(GB.nodes[n]["x"] for n in GB.nodes)
-
-    minAy = min(GA.nodes[n]["y"] for n in GA.nodes)
-    maxAy = max(GA.nodes[n]["y"] for n in GA.nodes)
-
-    minBy = min(GB.nodes[n]["y"] for n in GB.nodes)
-    maxBy = max(GB.nodes[n]["y"] for n in GB.nodes)
-
-    overlap_w = min(maxAx, maxBx) - max(minAx, minBx)
-    overlap_h = min(maxAy, maxBy) - max(minAy, minBy)
-
-    print("🟦 Overlap width :", int(overlap_w))
-    print("🟩 Overlap height:", int(overlap_h))
-
-    # Compose graphs directly (FAST)
     G = nx.compose(GA, GB)
 
-    if overlap_w <= 0 and overlap_h <= 0:
-        print("❌ No overlap → tile stays separate")
-        return G
-
-    # --------------------------------------------------------
-    # Choose stitching direction
-    # --------------------------------------------------------
-    if overlap_w > overlap_h:
-        seam_axis = "X"
-        seam_val = (max(minAx, minBx) + min(maxAx, maxBx)) / 2
-        print(f"⚡ EAST-WEST stitching on X seam = {int(seam_val)}")
-
-        seamA = [n for n in GA.nodes if abs(GA.nodes[n]["x"] - seam_val) < seam_width]
-        seamB = [n for n in GB.nodes if abs(GB.nodes[n]["x"] - seam_val) < seam_width]
-
-    else:
-        seam_axis = "Y"
-        seam_val = (max(minAy, minBy) + min(maxAy, maxBy)) / 2
-        print(f"⚡ NORTH-SOUTH stitching on Y seam = {int(seam_val)}")
-
-        seamA = [n for n in GA.nodes if abs(GA.nodes[n]["y"] - seam_val) < seam_width]
-        seamB = [n for n in GB.nodes if abs(GB.nodes[n]["y"] - seam_val) < seam_width]
-
-    print("Seam nodes A:", len(seamA))
-    print("Seam nodes B:", len(seamB))
-
-    if len(seamA) == 0 or len(seamB) == 0:
-        print("⚠️ Seam empty → skipping stitching")
-        return G
-
-    # KDTree on seamB
-    coordsB = [(GB.nodes[n]["x"], GB.nodes[n]["y"]) for n in seamB]
-    tree = cKDTree(coordsB)
+    nodesB = list(GB.nodes)
+    coordsB = [(GB.nodes[n]["x"], GB.nodes[n]["y"]) for n in nodesB]
+    treeB = cKDTree(coordsB)
 
     bridges = 0
 
-    for n1 in seamA[::step]:
-        x1, y1 = GA.nodes[n1]["x"], GA.nodes[n1]["y"]
-        dist, idx = tree.query((x1, y1), k=1)
+    for nA in GA.nodes:
+        xA = GA.nodes[nA]["x"]
+        yA = GA.nodes[nA]["y"]
+
+        dist, idx = treeB.query((xA, yA), k=1)
 
         if dist < max_dist:
-            n2 = seamB[idx]
-            G.add_edge(n1, n2, weight=float(dist), bridge=True)
-            bridges += 1
+            nB = nodesB[idx]
 
-    print("✅ Seam bridges added:", bridges)
+            if not G.has_edge(nA, nB):
+                G.add_edge(nA, nB, weight=float(dist), bridge=True)
+                bridges += 1
+
+    print("✅ Bridges added:", bridges)
     return G
-
 
 # ============================================================
 # TILE MERGE CHAIN
@@ -146,6 +100,44 @@ for name in tile_chain[1:]:
 
     G_next = load_tile(name)
     G = stitch_graphs(G, G_next)
+    print("🔍 Checking components...")
+
+
+    components = list(nx.connected_components(G))
+
+    print("Components:", len(components))
+
+    if len(components) > 1:
+        print("⚡ Healing disconnected components...")
+
+        # Sort largest first
+        components.sort(key=len, reverse=True)
+
+        main_comp = components[0]
+        main_nodes = list(main_comp)
+
+        # Build KDTree on main component
+        main_coords = [(G.nodes[n]["x"], G.nodes[n]["y"]) for n in main_nodes]
+        tree = cKDTree(main_coords)
+
+        healed = 0
+
+        for comp in components[1:]:
+
+            comp_nodes = list(comp)
+            n1 = comp_nodes[0]   # take one node from small comp
+
+            x1 = G.nodes[n1]["x"]
+            y1 = G.nodes[n1]["y"]
+
+            dist, idx = tree.query((x1, y1), k=1)
+
+            n2 = main_nodes[idx]
+
+            G.add_edge(n1, n2, weight=float(dist), bridge=True)
+            healed += 1
+
+        print("✅ Components healed:", healed)
 
 # ============================================================
 # SAVE

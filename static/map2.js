@@ -48,30 +48,10 @@ fetch("/navigable_water")
         fillOpacity: 0.15,
       },
     }).addTo(map);
-
-    console.log("✅ Navigable water loaded");
   });
 
 // ================================
-// Load Texas Routing Coverage (Purple Region)
-// ================================
-fetch("/valid_region_texas")
-  .then((res) => res.json())
-  .then((data) => {
-    L.geoJSON(data, {
-      style: {
-        color: "purple",
-        weight: 2,
-        fillColor: "violet",
-        fillOpacity: 0.25,
-      },
-    }).addTo(map);
-
-    console.log("✅ Texas-wide valid routing region loaded");
-  });
-
-// ================================
-// Load NEW Routing Coverage (V2)
+// Load Valid Region
 // ================================
 fetch("/valid_region_texas_v2")
   .then((res) => res.json())
@@ -84,45 +64,22 @@ fetch("/valid_region_texas_v2")
         fillOpacity: 0.15,
       },
     }).addTo(map);
-
-    console.log("✅ NEW routing region (v2) loaded");
-  });
-
-
-
-// ================================
-// Load Bridge Edges (Blue Highlight)
-// ================================
-fetch("/bridge_edges")
-  .then((res) => res.json())
-  .then((data) => {
-    L.geoJSON(data, {
-      style: {
-        color: "blue",
-        weight: 3,
-        opacity: 1.0,
-      },
-    }).addTo(map);
-
-    console.log("✅ Bridge edges highlighted");
   });
 
 // ================================
-// Load Corridors (Optional)
+// Graph Nodes (optional debug)
 // ================================
-fetch("/corridors")
+fetch("/graph_nodes_v2")
   .then((res) => res.json())
   .then((data) => {
     L.geoJSON(data, {
-      style: {
-        color: "#08306b",
-        weight: 2,
-        dashArray: "6,4",
-        fillOpacity: 0.0,
-      },
+      pointToLayer: (f, latlng) =>
+        L.circleMarker(latlng, {
+          radius: 2,
+          color: "red",
+          fillOpacity: 0.6,
+        }),
     }).addTo(map);
-
-    console.log("✅ Corridors loaded");
   });
 
 // ================================
@@ -154,22 +111,6 @@ map.on("click", (e) => {
   }
 });
 
-fetch("/graph_nodes_v2")
-  .then((res) => res.json())
-  .then((data) => {
-    L.geoJSON(data, {
-      pointToLayer: (f, latlng) =>
-        L.circleMarker(latlng, {
-          radius: 2,
-          color: "red",
-          fillOpacity: 0.6,
-        }),
-    }).addTo(map);
-
-    console.log("✅ Graph nodes V2 loaded");
-  });
-
-
 // ================================
 // Compute Route
 // ================================
@@ -193,7 +134,6 @@ function computeRoute() {
     .then((geojson) => {
       if (routeLayer) map.removeLayer(routeLayer);
 
-      // Route line = bright green
       routeLayer = L.geoJSON(geojson, {
         style: {
           color: "lime",
@@ -206,8 +146,6 @@ function computeRoute() {
         padding: [40, 40],
         duration: 1.2,
       });
-
-      console.log("✅ Route drawn");
     })
     .catch((err) => {
       alert(err.message);
