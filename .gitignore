@@ -1,37 +1,36 @@
-# Python virtual environment
+# ----------------------------
+# Python
+# ----------------------------
 venv/
 .env
-
-# Python cache
 __pycache__/
 *.pyc
 
-# VS Code
+# ----------------------------
+# Editor / OS
+# ----------------------------
 .vscode/
-
-# macOS
 .DS_Store
-
-# Logs
 *.log
 
 # ----------------------------
-# Ignore large routing outputs
+# Large / Generated Data
 # ----------------------------
-data/*.gpickle
-data/*.pkl
-data/*.json
+
+# Ignore ALL gpickle everywhere
+*.gpickle
+
+# Ignore pickle files
+*.pkl
+
+# Ignore JSON outputs (except geojson)
+*.json
+!*.geojson
+
+# Ignore generated data folders
 data/tiles/
 data/ne_land_tmp/
 data/ne_land.zip
 
-# Keep only important geojson outputs
-!data/*.geojson
-
-# Python cache
-__pycache__/
-*.pyc
-
-# OS junk
-.DS_Store
-/Users/kaustubhyashukla/Documents/marine_nav/data
+# Optional: ignore checkpoints folder entirely
+data/checkpoints/
