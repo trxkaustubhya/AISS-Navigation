@@ -159,3 +159,5 @@ function computeRoute() {
 document.getElementById("clearRouteBtn").addEventListener("click", () => {
   resetRoutingState();
 });
+
+// pushed by ksd
